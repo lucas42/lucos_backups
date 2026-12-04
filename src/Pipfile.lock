@@ -1,7 +1,7 @@
 {
     "_meta": {
         "hash": {
-            "sha256": "39abcf38005db21ee1c9d9c72ae2944b15aee0faebd82446bd7b5142e8abe7ab"
+            "sha256": "57f2d447b6290a881cc39fc046f6130a926f6bda3c1d244fcbfea756e6cdec7b"
         },
         "pipfile-spec": 6,
         "requires": {},
@@ -468,11 +468,11 @@
         },
         "idna": {
             "hashes": [
-                "sha256:a7db850025b95ded1eae8a46181a1a6c56c92c96f0e2b005d9ff8dc0210cab44",
-                "sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c"
+                "sha256:13c8b14853c5c336eaab526f3390817e9c8fcd8fa175abdd1a7480a5c94f99cb",
+                "sha256:387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7"
             ],
-            "markers": "python_version >= '3.9'",
-            "version": "==3.20"
+            "markers": "python_version >= '3.10'",
+            "version": "==3.21"
         },
         "invoke": {
             "hashes": [
@@ -493,21 +493,21 @@
         },
         "lucos-loganne-pythonclient": {
             "hashes": [
-                "sha256:2d37f405a5a35854d52a1595e837110618810cb043578f15981030f977dad31a",
-                "sha256:8656b1a177fc50e3cbe106760dccd288f678d3bc05e6a86943672483dfebc85a"
+                "sha256:b21e59b66d8710ac8b508817b95cacd1e0d5068e1f414646aeb923f71911d03a",
+                "sha256:c7a95d5651ad54abea4b7116c247d81c57ebb5f85ebdcf18150fc3201dbe01e9"
             ],
             "index": "pypi",
             "markers": "python_version >= '3.8'",
-            "version": "==2.0.23"
+            "version": "==2.0.24"
         },
         "lucos-schedule-tracker-pythonclient": {
             "hashes": [
-                "sha256:80ea40671f04381f9ba09e17a73ff2d5521e89d4ea45a62e13867ae5c9faf10d",
-                "sha256:ae6f6924b8571cbdea03851f55b2923aec76510d234a74fb29fc2b79d63df77b"
+                "sha256:5f5398f77934141d13d1e55d49b2754e03a65d2d72498244e589b3497a46d218",
+                "sha256:ecf4e48d9aafd1ab3b5af5ea48103acbbc5fc197a135988717a4e77067f07c44"
             ],
             "index": "pypi",
             "markers": "python_version >= '3.8'",
-            "version": "==2.0.25"
+            "version": "==2.0.26"
         },
         "markupsafe": {
             "hashes": [
