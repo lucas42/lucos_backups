@@ -1,6 +1,6 @@
 #! /usr/local/bin/python3
 import json, sys, os, traceback, html, datetime, zoneinfo, urllib
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from utils.tracking import getAllInfo, fetchAllInfo, TrackingNotReadyError
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -307,6 +307,6 @@ class BackupsHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-	server = HTTPServer(('', port), BackupsHandler)
+	server = ThreadingHTTPServer(('', port), BackupsHandler)
 	print("Server started on port %s" % (port), flush=True)
 	server.serve_forever()
