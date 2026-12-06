@@ -17,7 +17,7 @@ SERVER_PY = os.path.join(os.path.dirname(__file__), "..", "server.py")
 
 def _free_port():
     with socket.socket() as s:
-        s.bind(("", 0))
+        s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
 
