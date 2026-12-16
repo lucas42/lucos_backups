@@ -469,6 +469,9 @@ class TestBackupMaxCount:
 	def test_cap_counts_only_instances_the_schedule_keeps(self):
 		assert self._prune(3, range(8), schedule_keeps=lambda age: age % 2 == 0) == [1, 3, 5, 6, 7]
 
+	def test_stopped_source_keeps_newest_copy_when_schedule_rejects_all(self):
+		assert self._prune(3, [10, 9, 8], schedule_keeps=lambda age: False) == [9, 10]
+
 	@pytest.mark.parametrize("max_count", [None, 0, -1, "3", True])
 	def test_no_cap_without_a_positive_integer(self, max_count):
 		assert self._prune(max_count, range(6)) == []

@@ -63,6 +63,8 @@ class Backup:
 		# Anything other than a positive integer means no cap, so bad config keeps more
 		if self.type not in CAPPED_TYPES or type(max_count) is not int or max_count < 1:
 			return retained
+		if not retained:
+			return self.instances[-1:] # capping removes the older copies the schedule relies on, so never delete the last one
 		return retained[-max_count:] # instances are sorted oldest first
 
 	'''
