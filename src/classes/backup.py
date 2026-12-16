@@ -4,6 +4,9 @@ A set of snapshots of a given archive of files, copied from a particular `Host` 
 '''
 from datetime import date, timedelta
 
+# Backup types whose instances are dated copies, so a host's backup_max_count applies
+CAPPED_TYPES = {'volume', 'repository', 'volume-snapshot'}
+
 class Backup:
 	def __init__(self, stored_host, source_hostname, type, name, recursive=False):
 		self.stored_host = stored_host
@@ -43,8 +46,9 @@ class Backup:
 		rm_command = "rm -rf" if self.recursive else "rm -f"
 		ls_command = "ls -d" if self.recursive else "ls"
 		pruneCount = 0
+		retained = self.getRetainedInstances()
 		for instance in self.instances:
-			if not self.toKeep(instance):
+			if instance not in retained:
 				if dryrun:
 					# In dryrun mode, use `ls` to verify the file for deletion actually exists (will error if it doesn't)
 					self.stored_host.connection.run("echo -n \"DRYRUN - would delete \" && {} {}".format(ls_command, instance['path']), hide=False, timeout=3)
@@ -52,6 +56,14 @@ class Backup:
 					self.stored_host.connection.run("{} {}".format(rm_command, instance['path']), hide=False)
 					pruneCount += 1
 		return pruneCount
+
+	def getRetainedInstances(self):
+		retained = [instance for instance in self.instances if self.toKeep(instance)]
+		max_count = self.stored_host.backup_max_count
+		# Anything other than a positive integer means no cap, so bad config keeps more
+		if self.type not in CAPPED_TYPES or type(max_count) is not int or max_count < 1:
+			return retained
+		return retained[-max_count:] # instances are sorted oldest first
 
 	'''
 	Decides whether a given instance of the backup should be kept when pruning

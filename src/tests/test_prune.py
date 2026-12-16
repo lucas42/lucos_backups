@@ -17,6 +17,8 @@ from datetime import date, timedelta
 from unittest.mock import MagicMock, patch
 import sys
 
+import pytest
+
 
 # ---------------------------------------------------------------------------
 # Helper
@@ -430,3 +432,63 @@ class TestPruneScriptPartialGC:
 		assert failure_calls, "Partial prune error must cause a failure tracker call"
 		message = failure_calls[0].kwargs.get("message", "")
 		assert "aurora.local" in message
+
+
+# ---------------------------------------------------------------------------
+# backup_max_count — per-host cap applied on top of toKeep()
+# ---------------------------------------------------------------------------
+
+class TestBackupMaxCount:
+
+	def setup_method(self):
+		sys.modules.pop("classes.backup", None)
+
+	def _prune(self, max_count, ages, type="volume", schedule_keeps=lambda age: True):
+		"""Prune a backup with one instance per age (in days); return the ages deleted."""
+		from classes.backup import Backup
+		host = make_stored_host()
+		host.backup_max_count = max_count
+		b = Backup(host, "source_host", type, "test_backup")
+		for age in ages:
+			b.addInstance(str(age), date.today() - timedelta(days=age), "10M", "/backups/age-{}".format(age))
+		b.toKeep = lambda i: schedule_keeps((date.today() - i["date"]).days)
+		count = b.prune(dryrun=False)
+		deleted = sorted(int(c[0][0].rsplit("-", 1)[1]) for c in host.connection.run.call_args_list)
+		assert count == len(deleted)
+		return deleted
+
+	def test_schedule_keeps_more_than_cap_drops_oldest(self):
+		assert self._prune(3, [5, 0, 3, 1, 4, 2]) == [3, 4, 5]
+
+	def test_schedule_keeps_exactly_cap(self):
+		assert self._prune(3, [0, 1, 2]) == []
+
+	def test_schedule_keeps_fewer_than_cap_nothing_extra_kept(self):
+		assert self._prune(3, range(6), schedule_keeps=lambda age: age < 2) == [2, 3, 4, 5]
+
+	def test_cap_counts_only_instances_the_schedule_keeps(self):
+		assert self._prune(3, range(8), schedule_keeps=lambda age: age % 2 == 0) == [1, 3, 5, 6, 7]
+
+	@pytest.mark.parametrize("max_count", [None, 0, -1, "3", True])
+	def test_no_cap_without_a_positive_integer(self, max_count):
+		assert self._prune(max_count, range(6)) == []
+
+	@pytest.mark.parametrize("type", ["volume", "repository", "volume-snapshot"])
+	def test_dated_types_are_capped(self, type):
+		assert self._prune(3, range(5), type=type) == [3, 4]
+
+	def test_one_off_is_never_capped(self):
+		assert self._prune(3, range(6), type="one-off") == []
+
+	@pytest.mark.parametrize("config, expected", [
+		({}, None),
+		({"backup_max_count": None}, None),
+		({"backup_max_count": 3}, 3),
+	])
+	def test_host_reads_field_from_config(self, config, expected):
+		stubs = {name: MagicMock() for name in ["fabric", "invoke", "utils.config", "classes.volume", "classes.oneoff", "classes.shell"]}
+		stubs["utils.config"].getHostsConfig.return_value = {"somehost": {"domain": "somehost.example", **config}}
+		with patch.dict("sys.modules", stubs):
+			sys.modules.pop("classes.host", None)
+			from classes.host import Host
+			assert Host("somehost").backup_max_count == expected
