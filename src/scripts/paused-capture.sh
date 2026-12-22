@@ -1,12 +1,13 @@
 #!/bin/sh
-# Takes an uncompressed tar of a docker volume while every container writing to
-# it is paused, so the capture is one point in time rather than a smear across
-# live writes (lucas42/lucos_backups#344; ADR-0002, consistency).
+# Rsyncs a docker volume into a local mirror while every container writing to
+# it is paused, so the mirror is one point in time rather than a smear across
+# live writes (lucas42/lucos_backups#344; ADR-0002, consistency).  Given no
+# writers, it does the same rsync without pausing (used to seed the mirror).
 #
 # Runs on the SOURCE host (sent over the Fabric SSH connection by
 # Volume.archiveLocally), not inside the lucos_backups container.
 #
-# Usage: paused-capture.sh <capture-timeout-s> <watchdog-s> <volume> <mount-dir> <staging-path> [writer...]
+# Usage: paused-capture.sh <capture-timeout-s> <watchdog-s> <image> <volume> <mount-dir> <mirror-dir> [writer...]
 #
 # Unpause is guaranteed three ways: the EXIT trap (success, error, timeout); HUP,
 # INT and TERM are converted into an exit so the trap still runs if the SSH
@@ -17,13 +18,12 @@ set -u
 
 capture_timeout=$1
 watchdog_seconds=$2
-volume=$3
-mount_dir=$4
-staging_path=$5
-shift 5
+image=$3
+volume=$4
+mount_dir=$5
+mirror_dir=$6
+shift 6
 # "$@" is now the list of writer containers (possibly empty).
-
-image=alpine:latest
 
 # Never let an image pull happen inside the freeze.
 docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null || exit 1
@@ -76,15 +76,18 @@ if [ "$#" -gt 0 ]; then
 	paused_at=$(now_ms)
 	docker pause "$@" >/dev/null || exit 1
 else
-	echo "No running writers for $volume — already at rest, capturing without a pause"
+	echo "No writers to pause for $volume"
 fi
 
-# --init so tar isn't PID 1 (which ignores SIGTERM) and the bound really stops it;
+# --modify-window=-1 compares mtimes to the nanosecond.  Without it a same-size
+# rewrite within the same second as the previous pass is silently skipped.
+#
+# --init so rsync isn't PID 1 (which ignores SIGTERM) and the bound really stops it;
 # -k hard-kills the client if it still hangs.  Run in the background and wait,
 # because a trapped signal interrupts `wait` but not a foreground command.
 timeout -k 5 "$capture_timeout" docker run --rm --init \
 	--volume "$volume":/raw-data:ro \
 	--mount "src=$mount_dir,target=$mount_dir,type=bind" \
-	"$image" tar -C /raw-data -cf "$staging_path" . &
+	"$image" rsync --archive --numeric-ids --delete --modify-window=-1 /raw-data/ "$mirror_dir/" &
 capture=$!
 wait "$capture"
