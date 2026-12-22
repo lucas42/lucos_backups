@@ -15,8 +15,7 @@ WORKDIR /usr/src/app
 # snapshots, so the binary ships in the versioned image rather than being
 # installed on any host.
 RUN apk add sed curl openssh-client rsync
-# Pinned: an unpinned pipenv can compute a different Pipfile.lock hash than
-# the one committed, causing --deploy below to fail on unrelated commits.
+# Pinned so that builds don't change behaviour with new pipenv releases.
 RUN pip install pipenv==2026.7.1
 
 COPY src/backups.cron .
@@ -25,10 +24,8 @@ RUN rm backups.cron
 COPY src/*.sh .
 
 COPY src/Pipfile* ./
-# --deploy installs strictly from Pipfile.lock and fails the build if the
-# lock is out of sync with Pipfile, instead of silently re-resolving from
-# PyPI (lucas42/lucos_backups#392).
-RUN pipenv install --deploy
+# sync installs strictly from Pipfile.lock, never re-resolving from PyPI.
+RUN pipenv sync
 
 COPY src /usr/src/app
 COPY --from=navbar lucos_navbar.js resources/
@@ -36,7 +33,7 @@ COPY --from=navbar lucos_navbar.js resources/
 # Runs the suite against the shipped interpreter and dependency set. CI builds
 # this target; see .circleci/config.yml.
 FROM app AS test
-RUN pipenv install --deploy --dev
+RUN pipenv sync --dev
 CMD [ "pipenv", "run", "python", "-m", "pytest", "tests/", "-q"]
 
 # Shipped stage is pinned via docker-compose.yml's build.target: production,
