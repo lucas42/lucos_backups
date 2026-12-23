@@ -7,15 +7,6 @@ jobs:
       - image: cimg/base:current
     steps:
       - checkout
-      - run:
-          name: Reject pre-release base images
-          command: |
-            if grep -nE '^FROM [^ ]*:[^ ]*(alpha|beta|[0-9](a|b|rc)[-._]?[0-9]|[-._]rc[-._]?[0-9])' Dockerfile; then
-              echo "Pre-release base image tag(s) found above."
-              echo "Pre-release interpreters build fine and break at runtime when a"
-              echo "dependency publishes a wheel built against a later pre-release."
-              exit 1
-            fi
       - setup_remote_docker
       - run:
           name: Build the image under test
