@@ -167,8 +167,8 @@ def test_writer_still_paused_after_release_fails_with_distinct_status(fake_docke
 	assert "Still paused" in result.stderr
 
 
-def capture(env, mirror):
-	result = subprocess.run(args(["writer_a"], mirror=str(mirror)), env=env, capture_output=True, text=True, timeout=20)
+def capture(env, mirror, writers=["writer_a"]):
+	result = subprocess.run(args(writers, mirror=str(mirror)), env=env, capture_output=True, text=True, timeout=20)
 	assert result.returncode == 0, result.stderr
 
 
@@ -195,6 +195,18 @@ def test_same_size_rewrite_within_the_same_second_is_captured(fake_volume):
 	write(volume / "page", "after!", second + 200_000_000)
 	capture(env, mirror)
 	assert (mirror / "page").read_text() == "after!"
+
+
+def test_unpaused_pass_repairs_a_damaged_mirror_file(fake_volume):
+	env, volume, mirror = fake_volume
+	mtime = 1_700_000_000 * 1_000_000_000
+	write(volume / "page", "intact", mtime)
+	capture(env, mirror, writers=[])
+	write(mirror / "page", "\0" * 6, mtime)
+	capture(env, mirror)  # the paused pass trusts size and mtime
+	assert (mirror / "page").read_text() == "\0" * 6
+	capture(env, mirror, writers=[])
+	assert (mirror / "page").read_text() == "intact"
 
 
 def test_deletions_are_propagated_to_the_mirror(fake_volume):

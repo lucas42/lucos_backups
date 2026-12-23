@@ -66,6 +66,7 @@ finish() {
 }
 
 capture=""
+checksum=""
 if [ "$#" -gt 0 ]; then
 	nohup sh -c 'sleep "$0"; docker unpause "$@"' "$watchdog_seconds" "$@" >/dev/null 2>&1 &
 	watchdog=$!
@@ -77,10 +78,14 @@ if [ "$#" -gt 0 ]; then
 	docker pause "$@" >/dev/null || exit 1
 else
 	echo "No writers to pause for $volume"
+	# Compare contents, so a damaged mirror file gets repaired. Unpaused only: it reads everything.
+	checksum=--checksum
 fi
 
 # --modify-window=-1 compares mtimes to the nanosecond.  Without it a same-size
 # rewrite within the same second as the previous pass is silently skipped.
+# Writes through mmap may not move the mtime at all, so pause_during_backup isn't
+# safe for databases which write their data that way.
 #
 # --init so rsync isn't PID 1 (which ignores SIGTERM) and the bound really stops it;
 # -k hard-kills the client if it still hangs.  Run in the background and wait,
@@ -88,6 +93,6 @@ fi
 timeout -k 5 "$capture_timeout" docker run --rm --init \
 	--volume "$volume":/raw-data:ro \
 	--mount "src=$mount_dir,target=$mount_dir,type=bind" \
-	"$image" rsync --archive --numeric-ids --delete --modify-window=-1 /raw-data/ "$mirror_dir/" &
+	"$image" rsync --archive --numeric-ids --delete --modify-window=-1 $checksum /raw-data/ "$mirror_dir/" &
 capture=$!
 wait "$capture"
