@@ -6,6 +6,7 @@ import yaml
 import json
 import os
 import shlex
+from invoke.exceptions import UnexpectedExit
 from datetime import datetime
 from utils.config import getVolumesConfig, getHostsConfig
 
@@ -20,6 +21,10 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "script
 PAUSED_CAPTURE_TIMEOUT = 180
 # Independent backstop that unpauses even if the capture script is killed outright.
 PAUSED_WATCHDOG_SECONDS = 240
+# Upper bound on the unpaused pass which seeds the mirror.
+SEED_CAPTURE_TIMEOUT = 600
+# rsync's exit status for "some source files vanished before they could be transferred".
+RSYNC_FILES_VANISHED = 24
 
 class Volume:
 	def __init__(self, host, rawjson):
@@ -109,38 +114,55 @@ class Volume:
 		)
 		return [name.strip() for name in result.stdout.splitlines() if name.strip()]
 
+	# Rsyncs the volume into its local mirror, pausing the given writers meanwhile.
+	def captureToMirror(self, localRoot, mirrorPath, timeout, writers):
+		# Local import to avoid circular dependency (host.py imports volume.py)
+		from classes.host import backup_image_ref
+		command = " ".join(shlex.quote(arg) for arg in [
+			"sh", "-c", PAUSED_CAPTURE_SCRIPT, "paused-capture",
+			str(timeout), str(PAUSED_WATCHDOG_SECONDS), backup_image_ref(),
+			self.name, localRoot, mirrorPath,
+		] + writers)
+		result = self.host.connection.run(command, hide=True, timeout=timeout + 30)
+		print(result.stdout.strip(), flush=True)
+
 	# Like the plain archive, but the volume's writers are paused for the read, so
 	# the archive is one point in time rather than a smear across live writes.
-	# Only an uncompressed local capture happens while paused; gzip runs after.
+	# A persistent mirror is brought up to date unpaused, so only the changes since
+	# then are copied while paused; compression runs after.
 	# Any failure raises: there is deliberately no fallback to a live tar.
 	def archiveWithWritersPaused(self, archivePath):
 		localRoot = self.host.backup_root + "local"
-		# Dot-prefixed so neither find_backup_files walker lists it as a backup.
-		stagingPath = "{}/.staging/{}.tar".format(localRoot, self.name)
-		self.host.connection.run("mkdir -p {}/.staging".format(localRoot), timeout=3)
+		# Dot-prefixed so neither find_backup_files walker lists them as backups.
+		# The mirror is kept between runs; the partial archive isn't.
+		mirrorPath = "{}/.staging/{}".format(localRoot, self.name)
+		partialPath = "{}/.staging/{}.tar.gz".format(localRoot, self.name)
+		self.host.connection.run("mkdir -p {}".format(mirrorPath), timeout=3)
 		writers = self.findWriters()
-		capture_command = " ".join(shlex.quote(arg) for arg in [
-			"sh", "-c", PAUSED_CAPTURE_SCRIPT, "paused-capture",
-			str(PAUSED_CAPTURE_TIMEOUT), str(PAUSED_WATCHDOG_SECONDS),
-			self.name, localRoot, stagingPath,
-		] + writers)
+		if writers:
+			try:
+				self.captureToMirror(localRoot, mirrorPath, SEED_CAPTURE_TIMEOUT, [])
+			except UnexpectedExit as error:
+				# Expected from a live volume; the paused pass makes the mirror exact.
+				if error.result.exited != RSYNC_FILES_VANISHED:
+					raise
+		# With no writers the volume is at rest, so this one pass is the whole capture.
+		self.captureToMirror(localRoot, mirrorPath, PAUSED_CAPTURE_TIMEOUT if writers else SEED_CAPTURE_TIMEOUT, writers)
 		try:
-			result = self.host.connection.run(capture_command, hide=True, timeout=PAUSED_CAPTURE_TIMEOUT + 30)
-			print(result.stdout.strip(), flush=True)
-			# Compress beside the staging copy and rename into place, so an interrupted
-			# gzip never leaves a partial archive where tracking would count it.
+			# Rename into place, so an interrupted compression never leaves a partial
+			# archive where tracking would count it.
 			self.host.connection.run("docker run --rm --mount src={root},target={root},type=bind alpine:latest sh -c {script}".format(
 				root=localRoot,
-				script=shlex.quote('gzip -c "$0" > "$0.gz" && mv "$0.gz" "$1"') + " " + shlex.quote(stagingPath) + " " + shlex.quote(archivePath),
+				script=shlex.quote('tar -C "$0" -czf "$1" . && mv "$1" "$2"') + " " + " ".join(shlex.quote(path) for path in (mirrorPath, partialPath, archivePath)),
 			), timeout=600)
 		finally:
 			try:
-				self.host.connection.run("docker run --rm --mount src={root},target={root},type=bind alpine:latest rm -f {staging} {staging}.gz".format(
+				self.host.connection.run("docker run --rm --mount src={root},target={root},type=bind alpine:latest rm -f {partial}".format(
 					root=localRoot,
-					staging=stagingPath,
+					partial=partialPath,
 				), hide=True, timeout=60)
 			except Exception as error:
-				print("\033[93m** Warn ** Couldn't remove staging copy {}: {}\033[0m".format(stagingPath, error), flush=True)
+				print("\033[93m** Warn ** Couldn't remove partial archive {}: {}\033[0m".format(partialPath, error), flush=True)
 
 	# Backs up the volume to all available hosts (except the one the volume is on)
 	def backupToAll(self):

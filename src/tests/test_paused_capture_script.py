@@ -39,6 +39,14 @@ case "$1" in
 		exit 0 ;;
 	run)
 		touch "$state/capture-started"
+		if [ -n "${FAKE_VOLUME:-}" ]; then
+			# Run the real rsync the script asked for, with a directory as the volume.
+			while [ "$1" != rsync ]; do shift; done
+			count=$#
+			for arg; do [ "$arg" = /raw-data/ ] && arg="$FAKE_VOLUME/"; set -- "$@" "$arg"; done
+			shift "$count"
+			exec "$@"
+		fi
 		# exec, so a signal reaches the "capture" itself rather than orphaning it
 		[ -n "${FAKE_CAPTURE_SECONDS:-}" ] && exec sleep "$FAKE_CAPTURE_SECONDS"
 		exit "${FAKE_CAPTURE_EXIT:-0}" ;;
@@ -61,8 +69,8 @@ def fake_docker(tmp_path):
 	return env, state
 
 
-def args(writers, capture_timeout="10", watchdog="2"):
-	return ["sh", SCRIPT, capture_timeout, watchdog, "vol", "/srv/backups/local", "/srv/backups/local/.staging/vol.tar"] + writers
+def args(writers, capture_timeout="10", watchdog="2", mirror="/srv/backups/local/.staging/vol"):
+	return ["sh", SCRIPT, capture_timeout, watchdog, "image", "vol", "/srv/backups/local", mirror] + writers
 
 
 def paused(state):
@@ -157,3 +165,55 @@ def test_writer_still_paused_after_release_fails_with_distinct_status(fake_docke
 	result = subprocess.run(args(["writer_a"], watchdog="1"), env=env, capture_output=True, text=True, timeout=20)
 	assert result.returncode == 70
 	assert "Still paused" in result.stderr
+
+
+def capture(env, mirror, writers=["writer_a"]):
+	result = subprocess.run(args(writers, mirror=str(mirror)), env=env, capture_output=True, text=True, timeout=20)
+	assert result.returncode == 0, result.stderr
+
+
+def write(path, content, mtime_ns):
+	path.write_text(content)
+	os.utime(path, ns=(mtime_ns, mtime_ns))
+
+
+@pytest.fixture
+def fake_volume(fake_docker, tmp_path):
+	env, _ = fake_docker
+	volume = tmp_path / "volume"
+	volume.mkdir()
+	env["FAKE_VOLUME"] = str(volume)
+	return env, volume, tmp_path / "mirror"
+
+
+# A database rewrites fixed-size pages in place, so size and whole-second mtime can both match.
+def test_same_size_rewrite_within_the_same_second_is_captured(fake_volume):
+	env, volume, mirror = fake_volume
+	second = 1_700_000_000 * 1_000_000_000
+	write(volume / "page", "before", second + 100_000_000)
+	capture(env, mirror)
+	write(volume / "page", "after!", second + 200_000_000)
+	capture(env, mirror)
+	assert (mirror / "page").read_text() == "after!"
+
+
+def test_unpaused_pass_repairs_a_damaged_mirror_file(fake_volume):
+	env, volume, mirror = fake_volume
+	mtime = 1_700_000_000 * 1_000_000_000
+	write(volume / "page", "intact", mtime)
+	capture(env, mirror, writers=[])
+	write(mirror / "page", "\0" * 6, mtime)
+	capture(env, mirror)  # the paused pass trusts size and mtime
+	assert (mirror / "page").read_text() == "\0" * 6
+	capture(env, mirror, writers=[])
+	assert (mirror / "page").read_text() == "intact"
+
+
+def test_deletions_are_propagated_to_the_mirror(fake_volume):
+	env, volume, mirror = fake_volume
+	(volume / "kept").write_text("a")
+	(volume / "removed").write_text("b")
+	capture(env, mirror)
+	(volume / "removed").unlink()
+	capture(env, mirror)
+	assert sorted(p.name for p in mirror.iterdir()) == ["kept"]

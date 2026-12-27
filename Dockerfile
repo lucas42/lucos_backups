@@ -33,6 +33,8 @@ COPY --from=navbar lucos_navbar.js resources/
 # Runs the suite against the shipped interpreter and dependency set. CI builds
 # this target; see .circleci/config.yml.
 FROM app AS test
+# GNU find, as on source hosts, so tests can run the commands sent to them.
+RUN apk add findutils
 RUN pipenv sync --dev
 CMD [ "pipenv", "run", "python", "-m", "pytest", "tests/", "-q"]
 
