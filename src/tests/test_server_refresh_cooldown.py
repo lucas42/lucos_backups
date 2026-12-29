@@ -50,6 +50,7 @@ def _make_handler(server_module, method="POST"):
     """Create a BackupsHandler instance with mocked HTTP transport."""
     handler = object.__new__(server_module.BackupsHandler)
     handler.method = method
+    handler.client_address = ("127.0.0.1", 12345)
     handler._response_code = None
     handler._headers = {}
 
@@ -213,4 +214,32 @@ class TestRefreshConfigCooldown:
             handler.refreshConfigController()
 
         assert handler._response_code == 405
+        mock_fetch.assert_not_called()
+
+
+class TestRefreshAccess:
+
+    @pytest.mark.parametrize("controller,fetch", [("refreshTrackingController", "fetchAllInfo"), ("refreshConfigController", "fetchConfig")])
+    def test_remote_caller_without_session_does_nothing(self, server_module, controller, fetch):
+        handler = _make_handler(server_module)
+        handler.client_address = ("172.18.0.1", 12345)
+        with patch.object(server_module, "checkAuth", side_effect=ValueError("no session")), \
+             patch.object(server_module, fetch) as mock_fetch:
+            with pytest.raises(ValueError):
+                getattr(handler, controller)()
+        mock_fetch.assert_not_called()
+
+    def test_overlapping_tracking_run_returns_429(self, server_module):
+        handler = _make_handler(server_module)
+        with patch.object(server_module, "getAllInfo", side_effect=server_module.TrackingNotReadyError), \
+             patch.object(server_module, "fetchAllInfo", return_value=False):
+            handler.refreshTrackingController()
+        assert handler._response_code == 429
+
+    def test_overlapping_config_refresh_returns_429(self, server_module):
+        handler = _make_handler(server_module)
+        server_module._last_config_refresh = None
+        with server_module._config_lock, patch.object(server_module, "fetchConfig") as mock_fetch:
+            handler.refreshConfigController()
+        assert handler._response_code == 429
         mock_fetch.assert_not_called()

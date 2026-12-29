@@ -52,6 +52,7 @@ def tracking():
 
     with patch.dict("sys.modules", fake_modules):
         import utils.tracking as t
+        t._initial_thread.join()  # Otherwise it can still hold the tracking lock
         yield t
 
     if t._retry_timer is not None:
