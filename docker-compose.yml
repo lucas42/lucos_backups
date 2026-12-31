@@ -22,6 +22,7 @@ services:
       - GITHUB_KEY
       - SCHEDULE_TRACKER_ENDPOINT
       - LOGANNE_ENDPOINT
+      - KEY_LUCOS_LOGANNE
       - AITHNE_ORIGIN
       - AITHNE_JWKS_URL
     healthcheck:

@@ -58,6 +58,7 @@ class TestPruneBackupsLoganneEmit:
         # Import the real loganne module (so v2 validation is active)
         os.environ.setdefault("SYSTEM", "lucos_backups")
         os.environ.setdefault("LOGANNE_ENDPOINT", "http://stub-loganne/events")
+        os.environ.setdefault("KEY_LUCOS_LOGANNE", "test-key")
 
         import loganne as _real_loganne
 
@@ -97,6 +98,7 @@ class TestPruneBackupsLoganneEmit:
         """Sanity-check: the v2 client raises ValueError for an unknown level."""
         os.environ.setdefault("SYSTEM", "lucos_backups")
         os.environ.setdefault("LOGANNE_ENDPOINT", "http://stub-loganne/events")
+        os.environ.setdefault("KEY_LUCOS_LOGANNE", "test-key")
 
         import loganne as _real_loganne
 
