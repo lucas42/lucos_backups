@@ -31,6 +31,7 @@ PRODUCTION_ENV = {
 	"SSH_PRIVATE_KEY": "not-a-real-key",
 	"SCHEDULE_TRACKER_ENDPOINT": "http://localhost:9998/v2/report-status",
 	"LOGANNE_ENDPOINT": "http://localhost:9997/events",
+	"KEY_LUCOS_LOGANNE": "test-key",
 	"AITHNE_ORIGIN": "http://localhost:9996",
 	"AITHNE_JWKS_URL": "http://localhost:9996/.well-known/jwks.json",
 }
