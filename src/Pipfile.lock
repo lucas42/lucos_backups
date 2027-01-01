@@ -1,7 +1,7 @@
 {
     "_meta": {
         "hash": {
-            "sha256": "3c8739bf65e5094cd61ae0201587ac7ef6866d80a6c14129b16b117b38ec07c5"
+            "sha256": "ed8971b92afae1f39b30c6797d0ec7f4baa135180d5020863c5f63aecdd90a77"
         },
         "pipfile-spec": 6,
         "requires": {},
@@ -479,21 +479,21 @@
         },
         "lucos-loganne-pythonclient": {
             "hashes": [
-                "sha256:3243e6cb02efee6b9c2371725dcb5239ddf3fe9d5b90d330145787532c637d97",
-                "sha256:8bb63a5294546378ed75cf2749c30bca335fdf6a075c3492667e5e44f8fe39d3"
+                "sha256:72f4e10bbdd2028609a0f9bdab2756c2b3240bcbd9ff1fade217a96a843de6b6",
+                "sha256:80568fe8b28ab494049239da11e6dacea9d36351b3c321a6ffa5169bffa3d3e7"
             ],
             "index": "pypi",
             "markers": "python_version >= '3.8'",
-            "version": "==2.0.28"
+            "version": "==2.0.29"
         },
         "lucos-schedule-tracker-pythonclient": {
             "hashes": [
-                "sha256:3ffcd9553a7812b74b0a1a2ef1ce81ff10f8cc110a1b533b2863ed8269370f58",
-                "sha256:75210016351797b7d335d4c14ba52c226949c066ce73295151d5d35a7dc11a75"
+                "sha256:31f5a3b0ed1b25ce437fcf7d48cf9c2877793f3af4349deb0a95c38411d06bf2",
+                "sha256:43d338237cc8c8813f7821f2a059e906271bdb523fe155499ad9a7d0fd78a1d7"
             ],
             "index": "pypi",
             "markers": "python_version >= '3.8'",
-            "version": "==2.0.30"
+            "version": "==2.0.31"
         },
         "markupsafe": {
             "hashes": [
