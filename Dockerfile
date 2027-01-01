@@ -1,4 +1,4 @@
-FROM lucas42/lucos_navbar:2.3.4 AS navbar
+FROM lucas42/lucos_navbar:2.3.5 AS navbar
 # Must be a STABLE CPython release. Pre-release tags (3.15.0aN/bN/rcN) build
 # fine but break at runtime: binary wheels published for cp3XX are compiled
 # against a later pre-release with a wider C-API type-slot table, so importing
