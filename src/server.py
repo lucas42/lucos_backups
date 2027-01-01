@@ -3,7 +3,7 @@ import json, sys, os, traceback, html, datetime, zoneinfo, urllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from utils.tracking import getAllInfo, fetchAllInfo, TrackingNotReadyError
-from jinja2 import Environment, FileSystemLoader, select_autoescape
+from jinja2 import Environment, FileSystemLoader
 from utils.auth import checkAuth, authenticate, AuthException, ForbiddenException
 from utils.config import fetchConfig
 if not os.environ.get("PORT"):
@@ -38,7 +38,7 @@ def format_backup_without_original(bwo_key, all_backups):
 MIN_REFRESH_INTERVAL_SECONDS = 60  # Minimum seconds between refreshes (prevents SSH fan-out spam)
 _last_config_refresh = None  # Updated after each successful /refresh-config POST
 
-templateEnv = Environment(loader=FileSystemLoader("templates/"), autoescape=select_autoescape())
+templateEnv = Environment(loader=FileSystemLoader("templates/"), autoescape=True)
 templateEnv.filters["london_time"] = toLondonTime
 templateEnv.filters["break_underscores"] = breakUnderscores
 
