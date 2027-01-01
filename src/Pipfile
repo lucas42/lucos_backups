@@ -8,7 +8,7 @@ requests = "*"
 fabric = "*"
 pyyaml = "*"
 jinja2 = ">=3.1.6"
-lucos-loganne-pythonclient = ">=2.0.29"
+lucos-loganne-pythonclient = ">=3.0.0"
 lucos-schedule-tracker-pythonclient = ">=2.0.31"
 pyjwt = {extras = ["cryptography"], version = "*"}
 
