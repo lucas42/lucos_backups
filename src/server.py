@@ -18,23 +18,6 @@ def toLondonTime(value):
 def breakUnderscores(value):
 	return value.replace("_", "​_​")
 
-def format_backup_without_original(bwo_key, all_backups):
-	"""Format one backups-without-original entry with storage-host coverage.
-
-	bwo_key: a string like "avalon/lucos_contacts_staticfiles"
-	all_backups: list of backup dicts (each has source_host, name, stored_host, type)
-
-	Returns a string like:
-	  "avalon/lucos_contacts_staticfiles (copies on: aurora, salvare, xwing)"
-	"""
-	stored_hosts = sorted({
-		b["stored_host"]
-		for b in all_backups
-		if b["type"] in ("volume", "one-off")
-		and "{}/{}".format(b["source_host"], b["name"]) == bwo_key
-	})
-	return "{} (copies on: {})".format(bwo_key, ", ".join(stored_hosts))
-
 MIN_REFRESH_INTERVAL_SECONDS = 60  # Minimum seconds between refreshes (prevents SSH fan-out spam)
 _last_config_refresh = None  # Updated after each successful /refresh-config POST
 
@@ -131,13 +114,13 @@ class BackupsHandler(BaseHTTPRequestHandler):
 				"volume-config": {
 					"techDetail": "Whether any docker volumes found on hosts aren't in lucos_configy",
 					"ok": (len(data["notInConfig"]) == 0),
-					"debug": "Volumes missing from lucos_configy: "+", ".join(data["notInConfig"]),
+					"debug": "{} volume(s) missing from lucos_configy".format(len(data["notInConfig"])),
 					"dependsOn": "lucos_configy",
 				},
 				"volume-host": {
 					"techDetail": "Whether any volumes in lucos_configy aren't found on at least one host",
 					"ok": (len(data["notOnHost"]) == 0),
-					"debug": "Volumes not found on host: "+", ".join(data["notOnHost"]),
+					"debug": "{} volume(s) not found on host".format(len(data["notOnHost"])),
 					"dependsOn": "lucos_configy",
 				},
 				"data-age": {
@@ -148,7 +131,7 @@ class BackupsHandler(BaseHTTPRequestHandler):
 				"host-tracking-failures": {
 					"techDetail": "Whether any hosts' tracking failed on the last run",
 					"ok": (len(data["hostsFailedTracking"]) == 0),
-					"debug": "Hosts which failed tracking: "+", ".join(["{}: {}".format(host.domain, err) for host, err in data["hostsFailedTracking"].items()]),
+					"debug": "{} host(s) failed tracking".format(len(data["hostsFailedTracking"])),
 					# When a host fails tracking, fetchAllInfo() schedules an automatic
 					# retry 5 minutes later (see RETRY_DELAY_SECONDS in utils/tracking.py).
 					# Monitoring polls every 60s, so failThreshold:5 lets the in-process
@@ -160,10 +143,7 @@ class BackupsHandler(BaseHTTPRequestHandler):
 				"backup-without-original": {
 					"techDetail": "Whether any backups exist for volumes or one-off files that are no longer present on their source host (indicating an unexpected deletion rather than a deliberate decommission — volumes no longer declared in configy are intentionally retained in backups and not flagged; one-off files are always flagged, since they have no configy declaration)",
 					"ok": (len(data["backupsWithoutOriginals"]) == 0),
-					"debug": "Backups without originals: "+", ".join(
-						format_backup_without_original(bwo, data["backups"])
-						for bwo in data["backupsWithoutOriginals"]
-					),
+					"debug": "{} backup(s) without originals".format(len(data["backupsWithoutOriginals"])),
 				},
 			},
 			"metrics": {
@@ -272,11 +252,11 @@ class BackupsHandler(BaseHTTPRequestHandler):
 			self.send_response(303)
 			self.send_header("Location", "/")
 			self.end_headers()
-		except Exception as error:
+		except Exception:  # Detail is logged by fetchAllInfo
 			self.send_response(500)
 			self.send_header("Content-type", "text/plain")
 			self.end_headers()
-			self.wfile.write(bytes("Error refreshing tracking: "+str(error)+"\n\n", "utf-8"))
+			self.wfile.write(bytes("Error refreshing tracking\n\n", "utf-8"))
 	def refreshConfigController(self):
 		global _last_config_refresh
 		if self.method != "POST":
@@ -297,11 +277,11 @@ class BackupsHandler(BaseHTTPRequestHandler):
 			self.send_response(303)
 			self.send_header("Location", "/")
 			self.end_headers()
-		except Exception as error:
+		except Exception:  # Detail is logged by fetchConfig
 			self.send_response(500)
 			self.send_header("Content-type", "text/plain")
 			self.end_headers()
-			self.wfile.write(bytes("Error fetching config: "+str(error)+"\n\n", "utf-8"))
+			self.wfile.write(bytes("Error fetching config\n\n", "utf-8"))
 
 
 

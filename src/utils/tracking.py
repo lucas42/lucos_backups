@@ -110,6 +110,7 @@ def fetchAllInfo():
 		# Only updates the global variable once all info is fetched
 		global latestInfo
 		latestInfo = info
+		logProblems(info)
 
 		updateScheduleTracker(
 			success=True,
@@ -141,6 +142,34 @@ def getAllInfo():
 	if latestInfo is None:
 		raise TrackingNotReadyError("Startup in progress — backup data is being fetched")
 	return latestInfo
+
+def format_backup_without_original(bwo_key, all_backups):
+	"""Format one backups-without-original entry with storage-host coverage.
+
+	bwo_key: a string like "avalon/lucos_contacts_staticfiles"
+	all_backups: list of backup dicts (each has source_host, name, stored_host, type)
+
+	Returns a string like:
+	  "avalon/lucos_contacts_staticfiles (copies on: aurora, salvare, xwing)"
+	"""
+	stored_hosts = sorted({
+		b["stored_host"]
+		for b in all_backups
+		if b["type"] in ("volume", "one-off") and "stored_host" in b
+		and "{}/{}".format(b["source_host"], b["name"]) == bwo_key
+	})
+	return "{} (copies on: {})".format(bwo_key, ", ".join(stored_hosts))
+
+def logProblems(info):
+	"""/_info only gives counts, so the names go to the logs."""
+	for label, items in (
+		("Volumes missing from lucos_configy", info["notInConfig"]),
+		("Volumes not found on host", info["notOnHost"]),
+		("Backups without originals", [format_backup_without_original(bwo, info["backups"]) for bwo in info["backupsWithoutOriginals"]]),
+		("Hosts which failed tracking", ["{}: {}".format(host.domain, err) for host, err in info["hostsFailedTracking"].items()]),
+	):
+		if items:
+			print("\033[93m{}: {}\033[0m".format(label, ", ".join(items)), flush=True)
 
 # Start the first tracking run in a background thread so the HTTP server can
 # start immediately and answer healthchecks while data is being fetched.
