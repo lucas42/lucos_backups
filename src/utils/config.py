@@ -1,8 +1,10 @@
+import threading
 import yaml, requests
 from schedule_tracker import updateScheduleTracker
 
 inactive_host_list = ['virgon-express'] # Not currently online.  TODO: handle offline hosts more gracefully
 config = {}
+_config_lock = threading.Lock()
 
 def getVolumesConfig():
 	return config["volumes"]
@@ -23,13 +25,24 @@ def getAllDomains(ignore_host):
 	return domainlist
 
 def fetchConfig():
+	"""Fetches config from configy.  Returns False, doing nothing, if a fetch is already running."""
+	if not _config_lock.acquire(blocking=False):
+		print("Config fetch already in progress — skipping", flush=True)
+		return False
+	try:
+		_runConfigFetch()
+		return True
+	finally:
+		_config_lock.release()
+
+def _runConfigFetch():
 	print ("\033[0mFetching config...", flush=True)
 	try:
 
 		volume_resp = requests.get("https://configy.l42.eu/volumes", headers={
 			"Accept": "application/x-yaml",
 			"User-Agent": "lucos_backups",
-		})
+		}, timeout=30)
 		volume_resp.raise_for_status()
 		volume_yaml = volume_resp.content.decode("utf-8")
 		config["volumes"] = {}
@@ -39,7 +52,7 @@ def fetchConfig():
 		host_resp = requests.get("https://configy.l42.eu/hosts", headers={
 			"Accept": "application/x-yaml",
 			"User-Agent": "lucos_backups",
-		})
+		}, timeout=30)
 		host_resp.raise_for_status()
 		host_yaml = host_resp.content.decode("utf-8")
 		config["hosts"] = {}

@@ -9,6 +9,7 @@ from utils.config import getVolumesConfig
 RETRY_DELAY_SECONDS = 5 * 60  # Retry after 5 minutes if any host fails tracking
 _retry_timer = None
 latestInfo = None  # Populated by fetchAllInfo(); None until the first run completes
+_tracking_lock = threading.Lock()
 
 
 class TrackingNotReadyError(Exception):
@@ -16,6 +17,17 @@ class TrackingNotReadyError(Exception):
 	pass
 
 def fetchAllInfo():
+	"""Runs one tracking pass.  Returns False, doing nothing, if one is already running."""
+	if not _tracking_lock.acquire(blocking=False):
+		print("Tracking already in progress — skipping", flush=True)
+		return False
+	try:
+		_runTracking()
+		return True
+	finally:
+		_tracking_lock.release()
+
+def _runTracking():
 	global _retry_timer
 	# Cancel any pending retry — we're doing a fresh run now
 	if _retry_timer is not None:

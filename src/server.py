@@ -251,6 +251,10 @@ class BackupsHandler(BaseHTTPRequestHandler):
 		self.end_headers()
 		self.wfile.write(template.read())
 		template.close()
+	def sendTooManyRequests(self, retry_after):
+		self.send_response(429)
+		self.send_header("Retry-After", str(retry_after))
+		self.end_headers()
 	def refreshTrackingController(self):
 		if self.method != "POST":
 			self.send_response(405)
@@ -268,7 +272,9 @@ class BackupsHandler(BaseHTTPRequestHandler):
 		except TrackingNotReadyError:
 			pass  # No previous tracking data — allow the first refresh
 		try:
-			fetchAllInfo()
+			if not fetchAllInfo():
+				self.sendTooManyRequests(MIN_REFRESH_INTERVAL_SECONDS)
+				return
 			self.send_response(303)
 			self.send_header("Location", "/")
 			self.end_headers()
@@ -292,7 +298,9 @@ class BackupsHandler(BaseHTTPRequestHandler):
 				self.end_headers()
 				return
 		try:
-			fetchConfig()
+			if not fetchConfig():
+				self.sendTooManyRequests(MIN_REFRESH_INTERVAL_SECONDS)
+				return
 			_last_config_refresh = datetime.datetime.now(datetime.timezone.utc)
 			self.send_response(303)
 			self.send_header("Location", "/")
