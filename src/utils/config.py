@@ -1,10 +1,8 @@
-import threading
 import yaml, requests
 from schedule_tracker import updateScheduleTracker
 
 inactive_host_list = ['virgon-express'] # Not currently online.  TODO: handle offline hosts more gracefully
 config = {}
-_config_lock = threading.Lock()
 
 def getVolumesConfig():
 	return config["volumes"]
@@ -25,17 +23,6 @@ def getAllDomains(ignore_host):
 	return domainlist
 
 def fetchConfig():
-	"""Fetches config from configy.  Returns False, doing nothing, if a fetch is already running."""
-	if not _config_lock.acquire(blocking=False):
-		print("Config fetch already in progress — skipping", flush=True)
-		return False
-	try:
-		_runConfigFetch()
-		return True
-	finally:
-		_config_lock.release()
-
-def _runConfigFetch():
 	print ("\033[0mFetching config...", flush=True)
 	try:
 
