@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 import threading
 from utils.tracking import getAllInfo, fetchAllInfo, TrackingNotReadyError
-from jinja2 import Environment, FileSystemLoader, select_autoescape
+from jinja2 import Environment, FileSystemLoader
 from utils.auth import checkAuth, authenticate, AuthException, ForbiddenException
 from utils.config import fetchConfig
 from utils.format import format_backup_without_original
@@ -25,7 +25,7 @@ _last_config_refresh = None  # Updated after each successful /refresh-config POS
 _tracking_lock = threading.Lock()
 _config_lock = threading.Lock()
 
-templateEnv = Environment(loader=FileSystemLoader("templates/"), autoescape=select_autoescape())
+templateEnv = Environment(loader=FileSystemLoader("templates/"), autoescape=True)
 templateEnv.filters["london_time"] = toLondonTime
 templateEnv.filters["break_underscores"] = breakUnderscores
 
