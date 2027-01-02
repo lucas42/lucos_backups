@@ -246,7 +246,9 @@ class TestOneOffBackupsWithoutOriginals:
 
     def test_one_off_without_live_file_flagged(self, tracking):
         host = _one_off_host([], [_make_backup_data("time.tar.gz", backup_type="one-off")])
-        assert run_fetch(tracking, [host])["backupsWithoutOriginals"] == ["avalon/time.tar.gz"]
+        info = run_fetch(tracking, [host])
+        assert info["backupsWithoutOriginals"] == ["avalon/time.tar.gz"]
+        assert info["volumesWithoutOriginals"] == []
 
     def test_one_off_from_failed_host_not_flagged(self, tracking):
         failing = _one_off_host([], [], name="avalon", fail=True)

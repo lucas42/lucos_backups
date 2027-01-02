@@ -5,6 +5,7 @@ from classes.volume import Volume
 from classes.repository import Repository
 from schedule_tracker import updateScheduleTracker
 from utils.config import getVolumesConfig
+from utils.format import format_backup_without_original
 
 RETRY_DELAY_SECONDS = 5 * 60  # Retry after 5 minutes if any host fails tracking
 _retry_timer = None
@@ -90,6 +91,7 @@ def fetchAllInfo():
 				# decommission (archival checklist step 2a) whose backups we
 				# deliberately retain — see lucos/docs/repo-archival.md line 143.
 				backups_without_originals.append("{}/{}".format(backup["source_host"], backup["name"]))
+		info["volumesWithoutOriginals"] = list(backups_without_originals)
 		live_one_off_keys = {(f["source_host"], f["name"]) for f in info["one_off_files"]}
 		seen_backup_one_off_keys = set()
 		for backup in info["backups"]:
@@ -143,25 +145,8 @@ def getAllInfo():
 		raise TrackingNotReadyError("Startup in progress — backup data is being fetched")
 	return latestInfo
 
-def format_backup_without_original(bwo_key, all_backups):
-	"""Format one backups-without-original entry with storage-host coverage.
-
-	bwo_key: a string like "avalon/lucos_contacts_staticfiles"
-	all_backups: list of backup dicts (each has source_host, name, stored_host, type)
-
-	Returns a string like:
-	  "avalon/lucos_contacts_staticfiles (copies on: aurora, salvare, xwing)"
-	"""
-	stored_hosts = sorted({
-		b["stored_host"]
-		for b in all_backups
-		if b["type"] in ("volume", "one-off") and "stored_host" in b
-		and "{}/{}".format(b["source_host"], b["name"]) == bwo_key
-	})
-	return "{} (copies on: {})".format(bwo_key, ", ".join(stored_hosts))
-
 def logProblems(info):
-	"""/_info only gives counts, so the names go to the logs."""
+	"""Puts the detail which /_info leaves out into the logs."""
 	for label, items in (
 		("Volumes missing from lucos_configy", info["notInConfig"]),
 		("Volumes not found on host", info["notOnHost"]),

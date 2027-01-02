@@ -50,6 +50,7 @@ def _make_handler(server_module, method="POST"):
     """Create a BackupsHandler instance with mocked HTTP transport."""
     handler = object.__new__(server_module.BackupsHandler)
     handler.method = method
+    handler.client_address = ("127.0.0.1", 12345)
     handler._response_code = None
     handler._headers = {}
 
@@ -213,4 +214,17 @@ class TestRefreshConfigCooldown:
             handler.refreshConfigController()
 
         assert handler._response_code == 405
+        mock_fetch.assert_not_called()
+
+
+class TestRefreshAccess:
+
+    @pytest.mark.parametrize("controller,fetch", [("refreshTrackingController", "fetchAllInfo"), ("refreshConfigController", "fetchConfig")])
+    def test_remote_caller_without_session_does_nothing(self, server_module, controller, fetch):
+        handler = _make_handler(server_module)
+        handler.client_address = ("172.18.0.1", 12345)
+        with patch.object(server_module, "checkAuth", side_effect=ValueError("no session")), \
+             patch.object(server_module, fetch) as mock_fetch:
+            with pytest.raises(ValueError):
+                getattr(handler, controller)()
         mock_fetch.assert_not_called()
