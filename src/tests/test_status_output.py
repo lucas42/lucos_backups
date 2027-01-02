@@ -1,4 +1,4 @@
-"""/_info leaves out one-off file names and error text; tracking logs them."""
+"""/_info leaves out one-off file names and error text; they're logged."""
 import datetime
 import json
 from unittest.mock import MagicMock
@@ -39,12 +39,13 @@ def test_one_off_files_alone_are_counted(server_module):
     assert checks["backup-without-original"]["debug"] == "Backups without originals: 1 one-off file(s)"
 
 
-def test_tracking_run_logs_names(tracking, capsys):
+def test_tracking_run_logs_detail(tracking, capsys):
     host = _make_host()
-    host.getData.return_value["backups"] = [_make_backup_data("vol_gone")]
-    broken_host = _make_host(name="xwing", domain="xwing.example", fail=True)
-    run_fetch(tracking, [host, broken_host], configy_volumes={"vol_gone": {}})
+    host.getData.return_value["volumes"] = [{"name": "vol_new", "source_host": "avalon", "known": False}]
+    host.getData.return_value["backups"] = [_make_backup_data("vol_gone"), _make_backup_data("one_off_name", backup_type="one-off")]
+    run_fetch(tracking, [host], configy_volumes={"vol_gone": {}})
 
     output = capsys.readouterr().out
-    assert "Backups without originals: avalon/vol_gone" in output
-    assert "Hosts which failed tracking: xwing.example: SSH timeout" in output
+    assert "Volume vol_new on avalon is missing from lucos_configy" in output
+    assert "Backup without original: avalon/vol_gone" in output
+    assert "Backup without original: avalon/one_off_name" in output

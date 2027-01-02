@@ -16,6 +16,9 @@ class TrackingNotReadyError(Exception):
 	"""Raised by getAllInfo() when the first tracking run hasn't completed yet."""
 	pass
 
+def logBackupWithoutOriginal(bwo_key, all_backups):
+	print("\033[93m** Warn ** Backup without original: {}\033[0m".format(format_backup_without_original(bwo_key, all_backups)), flush=True)
+
 def fetchAllInfo():
 	global _retry_timer
 	# Cancel any pending retry — we're doing a fresh run now
@@ -48,6 +51,7 @@ def fetchAllInfo():
 		for volume in info["volumes"]:
 			if not volume["known"]:
 				info["notInConfig"].append(volume["name"])
+				print("\033[93m** Warn ** Volume {} on {} is missing from lucos_configy\033[0m".format(volume["name"], volume["source_host"]), flush=True)
 			volume["backups"] = []
 			for backup in info["backups"]:
 				# "volume-snapshot" is the incremental (rsync --link-dest) backup
@@ -91,6 +95,7 @@ def fetchAllInfo():
 				# decommission (archival checklist step 2a) whose backups we
 				# deliberately retain — see lucos/docs/repo-archival.md line 143.
 				backups_without_originals.append("{}/{}".format(backup["source_host"], backup["name"]))
+				logBackupWithoutOriginal(backups_without_originals[-1], info["backups"])
 		info["volumesWithoutOriginals"] = list(backups_without_originals)
 		live_one_off_keys = {(f["source_host"], f["name"]) for f in info["one_off_files"]}
 		seen_backup_one_off_keys = set()
@@ -105,6 +110,7 @@ def fetchAllInfo():
 				continue
 			if key not in live_one_off_keys:
 				backups_without_originals.append("{}/{}".format(backup["source_host"], backup["name"]))
+				logBackupWithoutOriginal(backups_without_originals[-1], info["backups"])
 		info["backupsWithoutOriginals"] = backups_without_originals
 
 		info["update_time"] = datetime.datetime.now(datetime.timezone.utc)
@@ -112,7 +118,6 @@ def fetchAllInfo():
 		# Only updates the global variable once all info is fetched
 		global latestInfo
 		latestInfo = info
-		logProblems(info)
 
 		updateScheduleTracker(
 			success=True,
@@ -144,17 +149,6 @@ def getAllInfo():
 	if latestInfo is None:
 		raise TrackingNotReadyError("Startup in progress — backup data is being fetched")
 	return latestInfo
-
-def logProblems(info):
-	"""Puts the detail which /_info leaves out into the logs."""
-	for label, items in (
-		("Volumes missing from lucos_configy", info["notInConfig"]),
-		("Volumes not found on host", info["notOnHost"]),
-		("Backups without originals", [format_backup_without_original(bwo, info["backups"]) for bwo in info["backupsWithoutOriginals"]]),
-		("Hosts which failed tracking", ["{}: {}".format(host.domain, err) for host, err in info["hostsFailedTracking"].items()]),
-	):
-		if items:
-			print("\033[93m{}: {}\033[0m".format(label, ", ".join(items)), flush=True)
 
 # Start the first tracking run in a background thread so the HTTP server can
 # start immediately and answer healthchecks while data is being fetched.

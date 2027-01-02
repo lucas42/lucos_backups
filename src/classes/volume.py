@@ -236,6 +236,7 @@ class Volume:
 		for volumeName in getVolumesConfig():
 			if not Volume.inList(volumeName, volumes):
 				missingVolumes.append(volumeName)
+				print("\033[93m** Warn ** Volume {} is in lucos_configy but not found on any host\033[0m".format(volumeName), flush=True)
 		return missingVolumes
 
 	@classmethod

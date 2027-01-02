@@ -274,11 +274,11 @@ class BackupsHandler(BaseHTTPRequestHandler):
 			self.send_response(303)
 			self.send_header("Location", "/")
 			self.end_headers()
-		except Exception:  # Detail is logged by fetchAllInfo
+		except Exception as error:
 			self.send_response(500)
 			self.send_header("Content-type", "text/plain")
 			self.end_headers()
-			self.wfile.write(bytes("Error refreshing tracking\n\n", "utf-8"))
+			self.wfile.write(bytes("Error refreshing tracking: "+str(error)+"\n\n", "utf-8"))
 		finally:
 			_tracking_lock.release()
 	def refreshConfigController(self):
@@ -297,11 +297,11 @@ class BackupsHandler(BaseHTTPRequestHandler):
 			self.send_response(303)
 			self.send_header("Location", "/")
 			self.end_headers()
-		except Exception:  # Detail is logged by fetchConfig
+		except Exception as error:
 			self.send_response(500)
 			self.send_header("Content-type", "text/plain")
 			self.end_headers()
-			self.wfile.write(bytes("Error fetching config\n\n", "utf-8"))
+			self.wfile.write(bytes("Error fetching config: "+str(error)+"\n\n", "utf-8"))
 		finally:
 			_config_lock.release()
 
