@@ -1,5 +1,5 @@
 #! /usr/local/bin/python3
-import json, sys, os, traceback, html, datetime, zoneinfo, urllib
+import json, sys, os, traceback, html, datetime, zoneinfo, urllib, ipaddress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from utils.tracking import getAllInfo, fetchAllInfo, TrackingNotReadyError
@@ -99,6 +99,10 @@ class BackupsHandler(BaseHTTPRequestHandler):
 			self.wfile.write(bytes(output, "utf-8"))
 		self.wfile.flush()
 		self.connection.close()
+	def checkRefreshAuth(self):
+		# The cron jobs run inside this container; anything via the published port has a non-loopback address
+		if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+			checkAuth(self)
 	def infoController(self):
 		try:
 			data = getAllInfo()
@@ -252,6 +256,7 @@ class BackupsHandler(BaseHTTPRequestHandler):
 		self.wfile.write(template.read())
 		template.close()
 	def refreshTrackingController(self):
+		self.checkRefreshAuth()
 		if self.method != "POST":
 			self.send_response(405)
 			self.send_header("Allow", "POST")
@@ -279,6 +284,7 @@ class BackupsHandler(BaseHTTPRequestHandler):
 			self.wfile.write(bytes("Error refreshing tracking: "+str(error)+"\n\n", "utf-8"))
 	def refreshConfigController(self):
 		global _last_config_refresh
+		self.checkRefreshAuth()
 		if self.method != "POST":
 			self.send_response(405)
 			self.send_header("Allow", "POST")
