@@ -5,6 +5,7 @@ from classes.volume import Volume
 from classes.repository import Repository
 from schedule_tracker import updateScheduleTracker
 from utils.config import getVolumesConfig
+from utils.format import format_backup_without_original
 
 RETRY_DELAY_SECONDS = 5 * 60  # Retry after 5 minutes if any host fails tracking
 _retry_timer = None
@@ -14,6 +15,9 @@ latestInfo = None  # Populated by fetchAllInfo(); None until the first run compl
 class TrackingNotReadyError(Exception):
 	"""Raised by getAllInfo() when the first tracking run hasn't completed yet."""
 	pass
+
+def logBackupWithoutOriginal(bwo_key, all_backups):
+	print("\033[93m** Warn ** Backup without original: {}\033[0m".format(format_backup_without_original(bwo_key, all_backups)), flush=True)
 
 def fetchAllInfo():
 	global _retry_timer
@@ -47,6 +51,7 @@ def fetchAllInfo():
 		for volume in info["volumes"]:
 			if not volume["known"]:
 				info["notInConfig"].append(volume["name"])
+				print("\033[93m** Warn ** Volume {} on {} is missing from lucos_configy\033[0m".format(volume["name"], volume["source_host"]), flush=True)
 			volume["backups"] = []
 			for backup in info["backups"]:
 				# "volume-snapshot" is the incremental (rsync --link-dest) backup
@@ -90,6 +95,8 @@ def fetchAllInfo():
 				# decommission (archival checklist step 2a) whose backups we
 				# deliberately retain — see lucos/docs/repo-archival.md line 143.
 				backups_without_originals.append("{}/{}".format(backup["source_host"], backup["name"]))
+				logBackupWithoutOriginal(backups_without_originals[-1], info["backups"])
+		info["volumesWithoutOriginals"] = list(backups_without_originals)
 		live_one_off_keys = {(f["source_host"], f["name"]) for f in info["one_off_files"]}
 		seen_backup_one_off_keys = set()
 		for backup in info["backups"]:
@@ -103,6 +110,7 @@ def fetchAllInfo():
 				continue
 			if key not in live_one_off_keys:
 				backups_without_originals.append("{}/{}".format(backup["source_host"], backup["name"]))
+				logBackupWithoutOriginal(backups_without_originals[-1], info["backups"])
 		info["backupsWithoutOriginals"] = backups_without_originals
 
 		info["update_time"] = datetime.datetime.now(datetime.timezone.utc)

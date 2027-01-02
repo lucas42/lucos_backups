@@ -7,6 +7,7 @@ from utils.tracking import getAllInfo, fetchAllInfo, TrackingNotReadyError
 from jinja2 import Environment, FileSystemLoader
 from utils.auth import checkAuth, authenticate, AuthException, ForbiddenException
 from utils.config import fetchConfig
+from utils.format import format_backup_without_original
 if not os.environ.get("PORT"):
 	sys.exit("\033[91mPORT not set\033[0m")
 try:
@@ -18,23 +19,6 @@ def toLondonTime(value):
 	return value.astimezone(zoneinfo.ZoneInfo("Europe/London")).strftime('%H:%M %Y-%m-%d')
 def breakUnderscores(value):
 	return value.replace("_", "​_​")
-
-def format_backup_without_original(bwo_key, all_backups):
-	"""Format one backups-without-original entry with storage-host coverage.
-
-	bwo_key: a string like "avalon/lucos_contacts_staticfiles"
-	all_backups: list of backup dicts (each has source_host, name, stored_host, type)
-
-	Returns a string like:
-	  "avalon/lucos_contacts_staticfiles (copies on: aurora, salvare, xwing)"
-	"""
-	stored_hosts = sorted({
-		b["stored_host"]
-		for b in all_backups
-		if b["type"] in ("volume", "one-off")
-		and "{}/{}".format(b["source_host"], b["name"]) == bwo_key
-	})
-	return "{} (copies on: {})".format(bwo_key, ", ".join(stored_hosts))
 
 MIN_REFRESH_INTERVAL_SECONDS = 60  # Minimum seconds between refreshes (prevents SSH fan-out spam)
 _last_config_refresh = None  # Updated after each successful /refresh-config POST
@@ -128,6 +112,11 @@ class BackupsHandler(BaseHTTPRequestHandler):
 			}, indent="\t")+"\n\n", "utf-8"))
 			return
 		data_age = datetime.datetime.now(datetime.timezone.utc) - data["update_time"]
+		# One-off files are only counted here; their names are in the logs
+		without_originals = [format_backup_without_original(bwo, data["backups"]) for bwo in data["volumesWithoutOriginals"]]
+		one_off_count = len(data["backupsWithoutOriginals"]) - len(data["volumesWithoutOriginals"])
+		if one_off_count:
+			without_originals.append("{} one-off file(s)".format(one_off_count))
 		output = {
 			"system": "lucos_backups",
 			"title": "Backups",
@@ -155,7 +144,7 @@ class BackupsHandler(BaseHTTPRequestHandler):
 				"host-tracking-failures": {
 					"techDetail": "Whether any hosts' tracking failed on the last run",
 					"ok": (len(data["hostsFailedTracking"]) == 0),
-					"debug": "Hosts which failed tracking: "+", ".join(["{}: {}".format(host.domain, err) for host, err in data["hostsFailedTracking"].items()]),
+					"debug": "Hosts which failed tracking: "+", ".join(host.domain for host in data["hostsFailedTracking"]),
 					# When a host fails tracking, fetchAllInfo() schedules an automatic
 					# retry 5 minutes later (see RETRY_DELAY_SECONDS in utils/tracking.py).
 					# Monitoring polls every 60s, so failThreshold:5 lets the in-process
@@ -167,10 +156,7 @@ class BackupsHandler(BaseHTTPRequestHandler):
 				"backup-without-original": {
 					"techDetail": "Whether any backups exist for volumes or one-off files that are no longer present on their source host (indicating an unexpected deletion rather than a deliberate decommission — volumes no longer declared in configy are intentionally retained in backups and not flagged; one-off files are always flagged, since they have no configy declaration)",
 					"ok": (len(data["backupsWithoutOriginals"]) == 0),
-					"debug": "Backups without originals: "+", ".join(
-						format_backup_without_original(bwo, data["backups"])
-						for bwo in data["backupsWithoutOriginals"]
-					),
+					"debug": "Backups without originals: "+", ".join(without_originals),
 				},
 			},
 			"metrics": {
