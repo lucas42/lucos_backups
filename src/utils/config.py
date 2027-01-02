@@ -29,7 +29,7 @@ def fetchConfig():
 		volume_resp = requests.get("https://configy.l42.eu/volumes", headers={
 			"Accept": "application/x-yaml",
 			"User-Agent": "lucos_backups",
-		})
+		}, timeout=30)
 		volume_resp.raise_for_status()
 		volume_yaml = volume_resp.content.decode("utf-8")
 		config["volumes"] = {}
@@ -39,7 +39,7 @@ def fetchConfig():
 		host_resp = requests.get("https://configy.l42.eu/hosts", headers={
 			"Accept": "application/x-yaml",
 			"User-Agent": "lucos_backups",
-		})
+		}, timeout=30)
 		host_resp.raise_for_status()
 		host_yaml = host_resp.content.decode("utf-8")
 		config["hosts"] = {}

@@ -2,6 +2,7 @@
 import json, sys, os, traceback, html, datetime, zoneinfo, urllib, ipaddress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
+import threading
 from utils.tracking import getAllInfo, fetchAllInfo, TrackingNotReadyError
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from utils.auth import checkAuth, authenticate, AuthException, ForbiddenException
@@ -37,6 +38,8 @@ def format_backup_without_original(bwo_key, all_backups):
 
 MIN_REFRESH_INTERVAL_SECONDS = 60  # Minimum seconds between refreshes (prevents SSH fan-out spam)
 _last_config_refresh = None  # Updated after each successful /refresh-config POST
+_tracking_lock = threading.Lock()
+_config_lock = threading.Lock()
 
 templateEnv = Environment(loader=FileSystemLoader("templates/"), autoescape=select_autoescape())
 templateEnv.filters["london_time"] = toLondonTime
@@ -255,6 +258,18 @@ class BackupsHandler(BaseHTTPRequestHandler):
 		self.end_headers()
 		self.wfile.write(template.read())
 		template.close()
+	def claimRefresh(self, lock, last_refresh):
+		"""Takes the lock, or sends a 429 if the last refresh was too recent or one is running now."""
+		wait = 0
+		if last_refresh is not None:
+			age = (datetime.datetime.now(datetime.timezone.utc) - last_refresh).total_seconds()
+			wait = MIN_REFRESH_INTERVAL_SECONDS - age
+		if wait <= 0 and lock.acquire(blocking=False):
+			return True
+		self.send_response(429)
+		self.send_header("Retry-After", str(int(wait) if wait > 0 else MIN_REFRESH_INTERVAL_SECONDS))
+		self.end_headers()
+		return False
 	def refreshTrackingController(self):
 		self.checkRefreshAuth()
 		if self.method != "POST":
@@ -263,15 +278,11 @@ class BackupsHandler(BaseHTTPRequestHandler):
 			self.end_headers()
 			return
 		try:
-			info = getAllInfo()
-			age = (datetime.datetime.now(datetime.timezone.utc) - info["update_time"]).total_seconds()
-			if age < MIN_REFRESH_INTERVAL_SECONDS:
-				self.send_response(429)
-				self.send_header("Retry-After", str(int(MIN_REFRESH_INTERVAL_SECONDS - age)))
-				self.end_headers()
-				return
+			last_refresh = getAllInfo()["update_time"]
 		except TrackingNotReadyError:
-			pass  # No previous tracking data — allow the first refresh
+			last_refresh = None  # No previous tracking data — allow the first refresh
+		if not self.claimRefresh(_tracking_lock, last_refresh):
+			return
 		try:
 			fetchAllInfo()
 			self.send_response(303)
@@ -282,6 +293,8 @@ class BackupsHandler(BaseHTTPRequestHandler):
 			self.send_header("Content-type", "text/plain")
 			self.end_headers()
 			self.wfile.write(bytes("Error refreshing tracking: "+str(error)+"\n\n", "utf-8"))
+		finally:
+			_tracking_lock.release()
 	def refreshConfigController(self):
 		global _last_config_refresh
 		self.checkRefreshAuth()
@@ -290,13 +303,8 @@ class BackupsHandler(BaseHTTPRequestHandler):
 			self.send_header("Allow", "POST")
 			self.end_headers()
 			return
-		if _last_config_refresh is not None:
-			age = (datetime.datetime.now(datetime.timezone.utc) - _last_config_refresh).total_seconds()
-			if age < MIN_REFRESH_INTERVAL_SECONDS:
-				self.send_response(429)
-				self.send_header("Retry-After", str(int(MIN_REFRESH_INTERVAL_SECONDS - age)))
-				self.end_headers()
-				return
+		if not self.claimRefresh(_config_lock, _last_config_refresh):
+			return
 		try:
 			fetchConfig()
 			_last_config_refresh = datetime.datetime.now(datetime.timezone.utc)
@@ -308,6 +316,8 @@ class BackupsHandler(BaseHTTPRequestHandler):
 			self.send_header("Content-type", "text/plain")
 			self.end_headers()
 			self.wfile.write(bytes("Error fetching config: "+str(error)+"\n\n", "utf-8"))
+		finally:
+			_config_lock.release()
 
 
 

@@ -36,6 +36,7 @@ class Repository:
 			url = self.source_url,
 			headers = { "Authorization": "Bearer "+GITHUB_KEY},
 			allow_redirects = False,
+			timeout = 30,
 		)
 		resp.raise_for_status()
 		return resp.headers['Location']
@@ -69,7 +70,7 @@ class Repository:
 	def getAll(cls):
 		resp = requests.get("https://api.github.com/user/repos?affiliation=owner&per_page=100", headers={
 			"Authorization": "Bearer "+GITHUB_KEY
-		})
+		}, timeout=30)
 		resp.raise_for_status()
 		all_rawinfo = resp.json()
 		repositories = [Repository(rawinfo) for rawinfo in all_rawinfo if rawinfo['size'] > 0]
