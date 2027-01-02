@@ -1,8 +1,8 @@
 #! /usr/local/bin/python3
 import json, sys, os, traceback, html, datetime, zoneinfo, urllib
-import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
+import threading
 from utils.tracking import getAllInfo, fetchAllInfo, TrackingNotReadyError
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from utils.auth import checkAuth, authenticate, AuthException, ForbiddenException
